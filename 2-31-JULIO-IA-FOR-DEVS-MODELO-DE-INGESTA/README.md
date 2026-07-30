@@ -1,91 +1,142 @@
-# 31-JULIO-IA-FOR-DEVS-MODELO-DE-INGESTA
+# 31-JULIO-IA-FOR-DEVS — Modelo de Ingesta y Optimización de Tokens
 
-##streamlite##
-#crear desde 0 entorno virtual si esta ocupado# 
+Proyecto que provee un pipeline para ingestar textos desde archivos Excel, analizar el consumo de tokens con la codificación `o200k_base`, proponer una optimización mediante traducción previa a inglés y estimar el ahorro económico asociado. Incluye una API (FastAPI) y una interfaz local (Streamlit) para operar y visualizar resultados.
 
-rm -rf .venv
-python3 -m venv .venv
-
-#activa entorno virtual# 
-source .venv/bin/activate
-
-#Instala Streamlit e inicia la aplicación:#
-pip install streamlit requests pandas
-streamlit run app_ui.py
-
-#Si el puerto quedó bloqueado y quieres reiniciarlo#
-streamlit run app_ui.py
-
-
-Markdown
-
-## 🚀 Guía de Despliegue e Inicio Local
-
-Esta sección detalla los pasos para levantar el servidor backend (FastAPI) y la interfaz de usuario (Streamlit).
+## Resumen rápido
+- Backend: FastAPI (endpoints `/api/analyze` y `/api/ingest`).
+- Frontend: Streamlit (`app_ui.py`) que consume la API localmente.
+- Objetivo: medir tokens originales vs tokens optimizados (traducción a inglés) y calcular costos proyectados.
 
 ---
 
-### 1. Requisitos Previos
+## Stack
+- Language(s): Python 3.10+
+- Frameworks / runtime: FastAPI (backend) + Streamlit (frontend)
+- Librerías clave: pandas, tiktoken, deep_translator, streamlit, uvicorn
 
-Asegúrate de contar con **Python 3.10+** instalado en tu sistema.
+## Estructura del proyecto
+
+```
+2-31-JULIO-IA-FOR-DEVS-MODELO-DE-INGESTA/
+  app_ui.py                       # Interfaz Streamlit (dashboard)
+  main.py                         # API FastAPI: /api/analyze y /api/ingest
+  generate_citas.py               # Script para generar dataset de ejemplo (.xlsx)
+  citas_medicas_solicitudes.xlsx  # Dataset de ejemplo (muestra)
+  README.md                       # (este archivo)
+  __pycache__/                    # caché de Python (omitible)
+```
+
+Cómo encaja:
+- `main.py` contiene la lógica de tokenización (tiktoken), traducción (deep_translator) y cálculo de costos (constante PRICE_PER_MILLION_TOKENS). `mock_llm_extract` simula la extracción estructurada.
+- `app_ui.py` ofrece un dashboard que llama a la API (`http://127.0.0.1:8000`) y muestra métricas y resultados.
+- `generate_citas.py` crea un `.xlsx` de ejemplo con la columna `mensaje_texto` y otros campos.
 
 ---
 
-### 2. Configuración del Entorno Virtual e Instalación
+## Requisitos
+- Python 3.10+
+- pip
+- (Recomendado) virtualenv / venv
 
-Abre una terminal en la raíz del proyecto y ejecuta los siguientes comandos:
+Instala dependencias (o usa `requirements.txt` incluido):
 
 ```bash
-# 1. Crear el entorno virtual
 python3 -m venv .venv
+source .venv/bin/activate    # Windows PowerShell: .venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+```
 
-# 2. Activar el entorno virtual (Linux / macOS)
-source .venv/bin/activate
+---
 
-# Nota (Windows PowerShell): .venv\Scripts\Activate.ps1
+## Ejecutar localmente (modo rápido)
+Desde la carpeta `2-31-JULIO-IA-FOR-DEVS-MODELO-DE-INGESTA`:
 
-# 3. Instalar dependencias
-pip install fastapi uvicorn pandas openpyxl requests tiktoken deep_translator pydantic python-dotenv streamlit
+1) Levantar el backend (FastAPI):
 
-    Tip: Si cuentas con un archivo requirements.txt, puedes instalar todo con pip install -r requirements.txt.
+```bash
+uvicorn main:app --reload --host 0.0.0.0 --port 8000
+```
 
-3. Ejecución del Backend (FastAPI)
+Verificar:
+- API: http://127.0.0.1:8000
+- Documentación interactiva (Swagger): http://127.0.0.1:8000/docs
 
-El backend expone la API para procesar archivos Excel, realizar la tokenización con o200k_base y calcular las métricas financieras.
+2) En otra terminal iniciar el frontend (Streamlit):
 
-    Abre una terminal y activa el entorno virtual:
-    Bash
+```bash
+streamlit run app_ui.py
+```
 
-source .venv/bin/activate
+Accede al dashboard en: http://localhost:8501
 
-Inicia el servidor ASGI con Uvicorn:
-Bash
+---
 
-    uvicorn main:app --reload --port 8000
+## Endpoints principales
 
-    Verificación:
+### POST /api/analyze
+Analiza un texto individual. Si `optent_tokens=true` se traduce a inglés antes de contar tokens.
+- Body JSON: `{"text": "..."}`
+- Query param opcional: `optent_tokens` (bool)
+- Respuesta: conteo de tokens original/optimizado, texto traducido (si aplica) y extracción simulada.
 
-        Servidor activo: http://127.0.0.1:8000
+Ejemplo curl:
 
-        Documentación Interactiva (Swagger UI): http://127.0.0.1:8000/docs
+```bash
+curl -X POST "http://127.0.0.1:8000/api/analyze?optent_tokens=true" \
+  -H "Content-Type: application/json" \
+  -d '{"text":"Deseo reprogramar mi cita médica."}'
+```
 
-4. Ejecución del Frontend (Streamlit)
+### GET /api/ingest
+Procesa un archivo `.xlsx` o una carpeta de `.xlsx` y estima costos para un volumen diario (por defecto 10,000 reseñas).
+- Query params:
+  - `file_path` (ruta a archivo .xlsx) OR `folder_path` (ruta a carpeta con .xlsx)
+  - `text_column` (por defecto `mensaje_texto`)
+  - `optent_tokens` (bool)
+- Respuesta: número total de filas procesadas, análisis de costo comparativo y una muestra de resultados.
 
-La interfaz gráfica te permite cargar datos, alternar configuraciones de optimización de tokens y previsualizar los resultados en tiempo real.
+Ejemplo curl (archivo):
 
-    Abre otra pestañas o ventana de terminal y activa el entorno virtual:
-    Bash
+```bash
+curl -G "http://127.0.0.1:8000/api/ingest" \
+  --data-urlencode "file_path=citas_medicas_solicitudes.xlsx" \
+  --data-urlencode "text_column=mensaje_texto" \
+  --data-urlencode "optent_tokens=true"
+```
 
-source .venv/bin/activate
+---
 
-Ejecuta el dashboard visual:
-Bash
+## Notas de implementación
+- Tokenizador: `tiktoken.get_encoding("o200k_base")`. Cambiar encoding requiere editar `main.py`.
+- Traducción: `deep_translator.GoogleTranslator(source='auto', target='en')`. No requiere clave, pero depende de una API pública que puede tener restricciones.
+- Extracción: `mock_llm_extract` es una función de ejemplo que usa reglas por palabras clave. No hay integración real con LLMs en el repo por defecto.
+- Costeo: valor por defecto `PRICE_PER_MILLION_TOKENS = 2.50` USD/millón de tokens (editable en `main.py`).
+- Muestra usada para promedios: hasta 50 filas (por rendimiento).
 
-    streamlit run app_ui.py
+---
 
-    Accede a la interfaz desde tu navegador en http://localhost:8501.
+## Recomendaciones y siguientes pasos
+- Añadir `requirements.txt` (incluido) para reproducibilidad y/o fijar versiones.
+- Añadir tests (pytest) para count_tokens, endpoints y lectura de `.xlsx`.
+- Mejorar manejo de errores y logging en `main.py`.
+- Evaluar reemplazar `mock_llm_extract` por una integración real con un LLM si buscas extracción robusta.
+- Considerar docker-compose si quieres ejecutar frontend y backend en contenedores separados.
 
-🛠️ Endpoints Principales de la API
-Método	Ruta	Descripción
-GET	/api/ingest	Procesa un archivo Excel local, analiza el consumo de tokens en español vs. inglés y retorna métricas de ahorro económico.
-POST	/api/analyze	Recibe un texto individual en JSON para analizar tokens y simular la traducción y extracción estructurada en tiempo real.
+---
+
+## Troubleshooting rápido
+- Error de conexión desde Streamlit: verifica que uvicorn esté corriendo en `127.0.0.1:8000`.
+- Problemas con tiktoken: asegúrate de tener una versión compatible de `tiktoken` y Python 3.10+.
+- Al leer .xlsx: `openpyxl` es requerido por pandas `read_excel`.
+
+---
+
+## Licencia
+Añade la licencia que prefieras (p. ej. MIT). Actualmente no hay archivo LICENSE en el repo.
+
+---
+
+## Siguientes pasos opcionales
+- Añadir docker-compose.yml para separar backend y frontend.
+- Añadir LICENSE y CONTRIBUTING.md.
+- Reemplazar mock_llm_extract por integración con un LLM.
