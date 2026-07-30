@@ -1,0 +1,11 @@
+fastapi
+uvicorn
+pandas
+openpyxl
+requests
+tiktoken
+deep_translator
+pydantic
+python-dotenv
+streamlit
+faker
