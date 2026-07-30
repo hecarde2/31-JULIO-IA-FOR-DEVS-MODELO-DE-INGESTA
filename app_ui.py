@@ -1,18 +1,21 @@
-import streamlit as st
+import io
+import pandas as pd
 import requests
+import streamlit as st
 
 # Configuración de la página
 st.set_page_config(
     page_title="HU-012 | Dashboard de Ingesta & LLM",
     page_icon="⚡",
     layout="wide",
-    initial_sidebar_state="expanded"
+    initial_sidebar_state="expanded",
 )
 
 API_URL = "http://127.0.0.1:8000"
 
 # --- CSS PERSONALIZADO (Tipografía Grande & UI Premium) ---
-st.markdown("""
+st.markdown(
+    """
 <style>
     /* Estilo Global y Fuentes Grandes */
     html, body, [class*="css"] {
@@ -112,32 +115,52 @@ st.markdown("""
         box-shadow: 0 12px 25px rgba(124, 58, 237, 0.5) !important;
     }
 </style>
-""", unsafe_allow_html=True)
+""",
+    unsafe_allow_html=True,
+)
+
+
+# --- FUNCIÓN AUXILIAR PARA GENERAR EXCEL EN MEMORIA ---
+def convert_df_to_excel(df: pd.DataFrame) -> bytes:
+  output = io.BytesIO()
+  with pd.ExcelWriter(output, engine="openpyxl") as writer:
+    df.to_excel(writer, index=False, sheet_name="Resultados_LLM")
+  return output.getvalue()
+
 
 # --- HERO BANNER ---
-st.markdown("""
+st.markdown(
+    """
 <div class="hero-card">
     <div class="hero-title">⚡ Ingesta & Optimización Económica de LLM</div>
     <div class="hero-subtitle">
         Pipeline de la <b>HU-012</b>: Procesa tu archivo Excel de solicitudes, optimiza los tokens enviando en inglés a <code>o200k_base</code> y visualiza el ahorro proyectado en dólares.
     </div>
 </div>
-""", unsafe_allow_html=True)
+""",
+    unsafe_allow_html=True,
+)
 
 # --- PANEL DE CONTROL SIDEBAR ---
 st.sidebar.markdown("## ⚙️ Configuración Global")
 st.sidebar.markdown("Ajusta los parámetros para la API:")
 
 optent_tokens = st.sidebar.toggle(
-    "🚀 Optimizar Tokens (Traducción previa)", 
+    "🚀 Optimizar Tokens (Traducción previa)",
     value=True,
-    help="Al estar activo, traduce las reseñas a inglés antes de tokenizar para reducir costos en modelos de lenguaje."
+    help=(
+        "Al estar activo, traduce las reseñas a inglés antes de tokenizar para"
+        " reducir costos en modelos de lenguaje."
+    ),
 )
 
 text_column = st.sidebar.text_input(
-    "📊 Nombre de la Columna objetivo", 
+    "📊 Nombre de la Columna objetivo",
     value="mensaje_texto",
-    help="Nombre exacto de la columna en el archivo Excel que contiene el texto de la solicitud."
+    help=(
+        "Nombre exacto de la columna en el archivo Excel que contiene el texto"
+        " de la solicitud."
+    ),
 )
 
 st.sidebar.markdown("---")
@@ -145,129 +168,189 @@ st.sidebar.markdown("### 🌐 Servidor Backend")
 st.sidebar.info("🔗 **FastAPI URL:** `http://127.0.0.1:8000`")
 
 # --- PESTAÑAS PRINCIPALES ---
-tab_ingest, tab_single = st.tabs([
-    "📂 Ingesta de Archivo Excel", 
-    "🧪 Probar Texto Individual"
-])
+tab_ingest, tab_single = st.tabs(
+    ["📂 Ingesta de Archivo Excel", "🧪 Probar Texto Individual"]
+)
 
 # ==========================================
 # PESTAÑA 1: INGESTA POR RUTA DE ARCHIVO EXCEL
 # ==========================================
 with tab_ingest:
-    st.markdown("""
+  st.markdown(
+      """
     <div class="content-box">
         <h3 style="margin-top:0; font-size:1.6rem; color:#a5b4fc;">📄 Procesar Archivo Excel Local</h3>
         <p style="color:#cbd5e1; font-size:1.1rem;">
             Ingresa la ruta local donde se encuentra guardado tu archivo <code>.xlsx</code> para analizar todas las filas y calcular el impacto financiero.
         </p>
     </div>
-    """, unsafe_allow_html=True)
+    """,
+      unsafe_allow_html=True,
+  )
 
-    file_path = st.text_input(
-        "Ruta del archivo Excel (.xlsx):", 
-        value="citas_medicas_solicitudes.xlsx"
-    )
+  file_path = st.text_input(
+      "Ruta del archivo Excel (.xlsx):", value="citas_medicas_solicitudes.xlsx"
+  )
 
-    st.markdown("<br>", unsafe_allow_html=True)
+  st.markdown("<br>", unsafe_allow_html=True)
 
-    if st.button("🚀 Ejecutar Análisis Económico", type="primary", use_container_width=True):
-        with st.spinner("Leyendo archivo Excel y procesando métricas con FastAPI..."):
-            try:
-                params = {
-                    "file_path": file_path,
-                    "text_column": text_column,
-                    "optent_tokens": optent_tokens
-                }
+  if st.button(
+      "🚀 Ejecutar Análisis Económico", type="primary", use_container_width=True
+  ):
+    with st.spinner(
+        "Leyendo archivo Excel y procesando métricas con FastAPI..."
+    ):
+      try:
+        params = {
+            "file_path": file_path,
+            "text_column": text_column,
+            "optent_tokens": optent_tokens,
+        }
 
-                res = requests.get(f"{API_URL}/api/ingest", params=params)
+        res = requests.get(f"{API_URL}/api/ingest", params=params)
 
-                if res.status_code == 200:
-                    data = res.json()
-                    cost = data["cost_analysis"]
+        if res.status_code == 200:
+          data = res.json()
+          cost = data["cost_analysis"]
 
-                    st.success(f"¡Análisis Exitoso! Se procesaron correctamente **{data['total_reviews_processed']}** filas del archivo.")
+          st.success(
+              "¡Análisis Exitoso! Se procesaron correctamente"
+              f" **{data['total_reviews_processed']}** filas del archivo."
+          )
 
-                    st.markdown("---")
-                    st.markdown("### 💡 Impacto Financiero Proyectado (a 10,000 reseñas/día)")
+          st.markdown("---")
+          st.markdown(
+              "### 💡 Impacto Financiero Proyectado (a 10,000 reseñas/día)"
+          )
 
-                    # Métricas en tarjetas
-                    c1, c2, c3 = st.columns(3)
+          # Métricas en tarjetas
+          c1, c2, c3 = st.columns(3)
 
-                    c1.metric(
-                        label="🔴 Costo Directo (Español)",
-                        value=f"${cost['original_cost_usd']} USD/día",
-                        delta=f"{cost['original_total_tokens']:,} tokens",
-                        delta_color="inverse"
-                    )
-                    c2.metric(
-                        label="🟢 Costo Optimizado (Inglés)",
-                        value=f"${cost['optimized_cost_usd']} USD/día",
-                        delta=f"{cost['optimized_total_tokens']:,} tokens"
-                    )
-                    c3.metric(
-                        label="💎 Ahorro Diario Estimado",
-                        value=f"${cost['savings_usd']} USD/día",
-                        delta=f"{(cost['savings_usd'] / cost['original_cost_usd'] * 100):.1f}% de reducción"
-                    )
+          c1.metric(
+              label="🔴 Costo Directo (Español)",
+              value=f"${cost['original_cost_usd']} USD/día",
+              delta=f"{cost['original_total_tokens']:,} tokens",
+              delta_color="inverse",
+          )
+          c2.metric(
+              label="🟢 Costo Optimizado (Inglés)",
+              value=f"${cost['optimized_cost_usd']} USD/día",
+              delta=f"{cost['optimized_total_tokens']:,} tokens",
+          )
+          c3.metric(
+              label="💎 Ahorro Diario Estimado",
+              value=f"${cost['savings_usd']} USD/día",
+              delta=(
+                  f"{(cost['savings_usd'] / cost['original_cost_usd'] * 100):.1f}%"
+                  " de reducción"
+              ),
+          )
 
-                    st.markdown("---")
-                    st.markdown("### 🔍 Muestra de Extracción Estructurada (LLM)")
-                    st.json(data["sample_results"])
+          st.markdown("---")
+          st.markdown("### 📊 Extracción Estructurada de Datos (Tabla)")
 
-                else:
-                    st.error(f"⚠️ Error {res.status_code} desde la API: {res.json().get('detail')}")
+          # CONVERSIÓN DE RESULTADOS A DATAFRAME DE PANDAS
+          sample_results = data.get("sample_results", [])
+          if sample_results:
+            # Normalizar diccionarios (desanida objetos JSON si están anidados)
+            df_results = pd.json_normalize(sample_results)
 
-            except Exception as e:
-                st.error(f"❌ No se pudo conectar con la API en {API_URL}. Revisa que uvicorn esté corriendo. Detalle: {e}")
+            # 1. MOSTRAR TABLA INTERACTIVA
+            st.dataframe(
+                df_results,
+                use_container_width=True,
+                hide_index=True,
+                height=350,
+            )
+
+            # 2. BOTÓN DE DESCARGA EN FORMATO EXCEL
+            excel_bytes = convert_df_to_excel(df_results)
+            st.download_button(
+                label="📥 Descargar Resultados en Excel (.xlsx)",
+                data=excel_bytes,
+                file_name="resultados_procesados_llm.xlsx",
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            )
+          else:
+            st.warning(
+                "No se obtuvieron registros procesados en la muestra de"
+                " resultados."
+            )
+
+        else:
+          st.error(
+              f"⚠️ Error {res.status_code} desde la API:"
+              f" {res.json().get('detail')}"
+          )
+
+      except Exception as e:
+        st.error(
+            f"❌ No se pudo conectar con la API en {API_URL}. Revisa que uvicorn"
+            f" esté corriendo. Detalle: {e}"
+        )
 
 # ==========================================
 # PESTAÑA 2: ANALIZADOR INDIVIDUAL
 # ==========================================
 with tab_single:
-    st.markdown("""
+  st.markdown(
+      """
     <div class="content-box">
         <h3 style="margin-top:0; font-size:1.6rem; color:#a5b4fc;">🧪 Prueba de Texto en Tiempo Real</h3>
         <p style="color:#cbd5e1; font-size:1.1rem;">
             Escribe cualquier mensaje o reseña para verificar cómo el pipeline realiza la traducción y la extracción JSON en directo.
         </p>
     </div>
-    """, unsafe_allow_html=True)
+    """,
+      unsafe_allow_html=True,
+  )
 
-    user_text = st.text_area(
-        "Ingresa la reseña a analizar:",
-        value="Deseo solicitar la reprogramación de mi cita médica con el cardiólogo por inconvenientes personales.",
-        height=130
-    )
+  user_text = st.text_area(
+      "Ingresa la reseña a analizar:",
+      value=(
+          "Deseo solicitar la reprogramación de mi cita médica con el"
+          " cardiólogo por inconvenientes personales."
+      ),
+      height=130,
+  )
 
-    if st.button("🔍 Analizar Texto Individual", type="primary"):
-        with st.spinner("Procesando consulta con la API..."):
-            try:
-                response = requests.post(
-                    f"{API_URL}/api/analyze",
-                    params={"optent_tokens": optent_tokens},
-                    json={"text": user_text}
-                )
+  if st.button("🔍 Analizar Texto Individual", type="primary"):
+    with st.spinner("Procesando consulta con la API..."):
+      try:
+        response = requests.post(
+            f"{API_URL}/api/analyze",
+            params={"optent_tokens": optent_tokens},
+            json={"text": user_text},
+        )
 
-                if response.status_code == 200:
-                    result = response.json()
-                    c1, c2 = st.columns(2)
+        if response.status_code == 200:
+          result = response.json()
+          c1, c2 = st.columns(2)
 
-                    with c1:
-                        st.markdown("#### 📝 Recuento de Tokens")
-                        st.info(f"🔢 **Tokens en Español:** {result['original_tokens']}")
-                        if result.get('translated_text'):
-                            st.markdown("#### 🌐 Traducción Generada")
-                            st.success(result['translated_text'])
+          with c1:
+            st.markdown("#### 📝 Recuento de Tokens")
+            st.info(f"🔢 **Tokens en Español:** {result['original_tokens']}")
+            if result.get("translated_text"):
+              st.markdown("#### 🌐 Traducción Generada")
+              st.success(result["translated_text"])
 
-                    with c2:
-                        st.markdown("#### ⚙️ Optimización & Extracción")
-                        if result.get('optimized_tokens'):
-                            st.info(f"🔢 **Tokens en Inglés:** {result['optimized_tokens']}")
-                        
-                        st.markdown("#### 📦 JSON Resultante")
-                        st.json(result['extracted_data'])
-                else:
-                    st.error("Error al procesar el texto en la API.")
+          with c2:
+            st.markdown("#### ⚙️ Optimización & Extracción")
+            if result.get("optimized_tokens"):
+              st.info(
+                  f"🔢 **Tokens en Inglés:** {result['optimized_tokens']}"
+              )
 
-            except Exception as e:
-                st.error(f"Error de conexión: {e}")
+            st.markdown("#### 📊 Resultado de Extracción")
+            extracted_data = result.get("extracted_data", {})
+            if isinstance(extracted_data, dict):
+              # Convertir respuesta individual en un DataFrame de 1 fila
+              df_single = pd.json_normalize(extracted_data)
+              st.dataframe(df_single, use_container_width=True, hide_index=True)
+            else:
+              st.write(extracted_data)
+        else:
+          st.error("Error al procesar el texto en la API.")
+
+      except Exception as e:
+        st.error(f"Error de conexión: {e}")
